@@ -1,13 +1,13 @@
 # KOF XV — Guia de treino
 
-Guia de fãs em português para os 61 lutadores de The King of Fighters XV. Escolha seu personagem para consultar combos, comandos e frame data.
+Guia de fãs em português brasileiro para os 61 lutadores de The King of Fighters XV. Escolha seu personagem para consultar combos, comandos e dados de frames.
 
 - [Abrir o guia no GitHub Pages](https://gamosidev.github.io/kof-xv-guia/)
 - Para usar offline, abra o `index.html` no navegador. Retratos, tabelas e combos ficam no próprio arquivo. Vídeos e links de fontes precisam de internet.
 
-Em **Biblioteca**, use **Fonte das rotas** para alternar entre as capturas do Dream Cancel e a biblioteca anterior. Os filtros de barras e posição usam os campos da fonte. Abra **Como executar** para ler os passos quando os separadores da sequência permitem uma leitura direta.
+Em **Combos**, busque pelo comando, filtre por barras e posição, e abra **Como executar**. Quando a fonte registra mais de um início, selecione a opção no próprio cartão.
 
-Em **Frame data**, use **Fonte da tabela** para comparar o Dream Cancel com o ROBKOF e as correções da SNK. A página indica a data de edição da wiki. Essa data descreve a página e não certifica a versão de cada valor ou combo. As notas técnicas importadas mantêm o inglês da wiki.
+Em **Dados de frames**, os valores complementares aparecem na mesma tabela. Abra as fontes na linha de um golpe para conferir valores divergentes e datas de edição. O asterisco marca uma correção com fonte oficial.
 
 ## Atualizar as capturas
 
@@ -15,6 +15,12 @@ Com Python 3.10 ou superior, execute o comando abaixo na pasta do repositório. 
 
 ```powershell
 python scripts/import_dream_cancel.py "../DREAM CANCEL - PAGINA SALVA"
+```
+
+Para atualizar os textos em português, instale `ctranslate2` e `sentencepiece` em um ambiente Python e extraia o pacote [Argos en–pt 1.9](https://argos-net.com/v1/translate-en_pt-1_9.argosmodel) como um ZIP. Execute o comando abaixo com o diretório extraído. O cache reaproveita traduções entre atualizações. O guia incorpora os textos e abre sem o modelo.
+
+```powershell
+python scripts/localize_guide.py "CAMINHO_DO_MODELO" --cache "../kof-traducao-cache.json"
 ```
 
 ## Fontes

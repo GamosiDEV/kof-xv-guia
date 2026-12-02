@@ -218,7 +218,8 @@ def paragraphs(nodes):
                     content(candidate).strip() if candidate.tag == "pre"
                     else text(candidate)
                 )
-                if value and value.lower() not in ("placeholder", "tbd", "wip"):
+                value = re.sub(r"\b(?:link_to_[a-z_]+|insert (?:link|video) here)\b", "", value, flags=re.I).strip()
+                if value and value.lower() not in ("placeholder", "tbd", "wip", "-", "—"):
                     yield value
 
 
@@ -255,10 +256,8 @@ def content_sections(page_sections, base):
         if aid == "Navigation":
             break
         notes = list(paragraphs(nodes))
-        tables = [
-            data for node in nodes if node.tag == "table" and not node.has_class("noprint")
-            if (data := compact_rows(node))
-        ]
+        tables = [read_table(node) for node in nodes
+                  if node.tag == "table" and not node.has_class("noprint") and compact_rows(node)]
         refs = [ref for node in nodes for ref in video_links(node, base)
                 if node.tag == "figure" or urlsplit(ref[1]).hostname != "dreamcancel.com"]
         if notes or tables or refs:
@@ -267,6 +266,18 @@ def content_sections(page_sections, base):
                 "tables": tables, "links": list(dict.fromkeys(refs)),
             })
     return result
+
+
+def read_table(table):
+    caption = next(table.elements("caption"), None)
+    return {
+        "caption": text(caption) if caption else "",
+        "rows": [[{
+            "text": text(cell), "header": cell.tag == "th",
+            **{key: int(cell.attrs[key]) for key in ("colspan", "rowspan")
+               if cell.attrs.get(key, "").isdigit() and 1 < int(cell.attrs[key]) <= 100},
+        } for cell in row] for row in rows(table) if row],
+    }
 
 
 MOVE_GROUPS = {
@@ -305,7 +316,11 @@ def frame_tables(page_sections):
         "Far Standing Normals", "Close Standing Normals", "Crouch Normals",
         "Jump Normals", "Command Normals", "Blowback", "Throws", "Rush", "Specials", "Supers"
     )}
-    group_names.update({"rush moves": "Rush", "command moves": "Command Normals", "climax super": "Supers"})
+    group_names.update({
+        "rush moves": "Rush", "command moves": "Command Normals",
+        "super special moves": "Supers", "climax super special moves": "Supers",
+        "climax super": "Supers", "climax": "Supers",
+    })
     for title, aid, nodes in page_sections:
         if aid == "Navigation":
             break
@@ -364,9 +379,12 @@ def position_value(label):
 
 
 def combo_entry(command, **metadata):
-    if not command or re.fullmatch(r"[\s=()—?\-]*(?:placeholder|dmg|tbd)?[\s=()—?\-]*", command, re.I):
+    if not command or re.fullmatch(
+        r"[\s=()—?\-]*(?:placeholder(?: combo)?|dmg|tbd|wip|n/a)?[\s=()—?\-]*", command, re.I
+    ):
         return None
-    return {"input": command, **{key: value for key, value in metadata.items() if value not in ("", None, [])}}
+    return {"input": command, **{key: value for key, value in metadata.items()
+                                if value not in ("", "-", "—", None, [], False) or key == "cost" and value == 0}}
 
 
 def detailed_combos(page_sections, base):
@@ -382,13 +400,15 @@ def detailed_combos(page_sections, base):
                 for ref in video_links(node, base)]
         kind = "starter" if "starter" in title.lower() else "ender" if title == "Enders" else None
         for node in nodes:
-            if node.tag != "table" or node.has_class("noprint") or not (data := compact_rows(node)):
+            if node.tag != "table" or node.has_class("noprint") or not (table := list(rows(node))):
                 continue
-            columns = [value.lower() for value in data[0]]
+            columns = [text(cell).lower() for cell in table[0]]
+            caption = next(node.elements("caption"), None)
             if "combo" not in columns:
-                notes.extend(" · ".join(filter(None, row)) for row in data)
+                notes.extend(" · ".join(filter(None, row)) for row in compact_rows(node))
                 continue
-            for row in data[1:]:
+            for cells in table[1:]:
+                row = [text(cell) for cell in cells]
                 if len(row) != len(columns):
                     if any(row):
                         notes.append(" · ".join(filter(None, row)))
@@ -405,12 +425,15 @@ def detailed_combos(page_sections, base):
                     elif fallback and "/" not in title:
                         cost = cost_value(fallback[1])
                 location = values.get("location") or values.get("position", "")
+                combo_cell = cells[columns.index("combo")]
+                emphasized = any(text(mark) == values["combo"] for mark in combo_cell.find("b", "strong"))
                 entry = combo_entry(
                     values["combo"], type=kind, cost=cost, meter=meter if cost is None else "",
                     position=position_value(location), location=location if not position_value(location) else "",
                     damage=values.get("damage") or values.get("damage/stun"),
                     stun=values.get("stun"), gain=values.get("meter gain") or values.get("meter build"),
-                    notes=values.get("notes"), number=values.get("number"),
+                    notes=values.get("notes"), number=values.get("number"), preferred=kind is not None and emphasized,
+                    variant=text(caption) if caption else None,
                 )
                 if entry:
                     entries.append(entry)
@@ -474,6 +497,10 @@ def quick_combos(page_sections, base):
                         command, tail = command[:dmg.start()].strip(), command[dmg.end():].strip()
                         if tail:
                             context.append(tail)
+                    # These captures used a leading parenthesis as a bullet.
+                    if command.startswith("(") and command.count("(") == command.count(")") + 1:
+                        command = command[1:].strip()
+                    command = command.rstrip(",").strip()
                     description = " · ".join(line for line in context if line != extra)
                     position = next((found for line in context if (found := position_value(line))), None)
                     explicit_ex = bool(re.search(r"\(EX\)|\b[1-9]+(?:AC|BD)\b", command + " " + description, re.I))
